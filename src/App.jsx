@@ -17,7 +17,7 @@ function App() {
   return (
     <div>
       <FloatingWhatsApp
-        phoneNumber={"+923074545836"}
+        phoneNumber={"+923045979066"}
         accountName={"Syed Construction and Maintenance"}
         darkMode={true}
         allowEsc={true}
