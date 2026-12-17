@@ -1,139 +1,82 @@
-import React, { useState, useEffect } from "react";
-import { Button } from "react-bootstrap";
-import { DeepServiceDetailsList } from "../Data";
-import { Link, useLocation } from "react-router-dom";
+import React from "react";
+import { Link } from "react-router-dom";
+import { contact, getDeepService, getService, getSubServices, whatsappLink } from "../Data";
+import { bookingLink, useQueryId } from "../utils/useQuery";
+import usePageTitle from "../utils/usePageTitle";
+import { ChatIcon } from "../components/Icons";
+import { CtaBand, HowItWorks, NotFoundState, PageHero, PointGrid, SubServiceList } from "../components/Sections";
+
 const DeepServiceDetails = () => {
-  const [ActiveTas, setActiveTas] = useState("1");
-  const [DataService, setDataService] = useState(null);
-  const [TabsData, setTabsData] = useState(null);
-  const location = useLocation();
-  let userID = location?.search?.replace("?", "");
-  useEffect(() => {
-    for (let i = 0; i < DeepServiceDetailsList?.length; i++) {
-      if (userID === DeepServiceDetailsList[i]?.id) {
-        setDataService(DeepServiceDetailsList[i]);
-        setTabsData(DeepServiceDetailsList[i]?.tabs[0]);
-        setActiveTas("1");
-        break;
-      }
-    }
-  }, [location?.search]);
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    return () => {};
-  }, [location.pathname]);
+  const { id } = useQueryId();
+  const job = getDeepService(id);
+  const service = job ? getService(job.serviceId) : null;
+  const title = job ? `${job.title} in ${contact.city}` : "";
+  usePageTitle(title);
+
+  if (!job) {
+    return <NotFoundState text="This service page doesn't exist. Have a look at our services on the home page." />;
+  }
+
+  const related = getSubServices(service).filter((sub) => sub.id !== job.id);
+
   return (
-    <div className="pb-5 mt-4">
-      <div className="container-fluid">
-        <div className="row">
-          <div className="col">
-            <div className="d-flex flex-wrap gap-3 justify-content-between"> 
-              <p className="ourServiceHeading headingColor text-wrap text-start ">
-                Professional {DataService?.title} In Islamabad
-              </p>
-              <div className="d-flex">
-                <Link
-                  className="text-decoration-none"
-                  to={`/book-professional?1`}
-                >
-                  <Button className="button d-block d-lg-none">Book Now</Button>
-                </Link>
-                <div>
-                  <a href="https://www.facebook.com/" className="">
-                    <img
-                      src="/assets/icons/facebookService.svg"
-                      alt="facebookService"
-                      className="MediaIcons ImageHover"
-                    />
-                  </a>
-                </div>
+    <>
+      <PageHero
+        crumbs={[
+          { label: service.title, to: `/service-details?${service.id}` },
+          { label: job.title },
+        ]}
+        title={title}
+        lead={job.intro}
+        image={job.img}
+        imageAlt={job.title}
+      >
+        <Link className="btn btn-primary btn-lg" to={bookingLink(service.id, job.title)}>
+          Book this job
+        </Link>
+        <a
+          className="btn btn-whatsapp btn-lg"
+          href={whatsappLink(`Hi, I need help with ${job.title.toLowerCase()}.`)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <ChatIcon size={20} />
+          Send a photo
+        </a>
+      </PageHero>
 
-                <div>
-                  <a href="https://web.whatsapp.com/" className="">
-                    <img
-                      src="/assets/icons/whatsAppService.svg"
-                      alt="whatsAppService"
-                      className="MediaIcons ImageHover"
-                    />
-                  </a>
-                </div>
-
-                <div>
-                  <a href="https://mail.google.com/" className="">
-                    <img
-                      src="/assets/icons/EmialService.svg"
-                      alt="EmialService"
-                      className="MediaIcons ImageHover"
-                    />
-                  </a>
-                </div>
-              </div>
-            </div>
-            <p className="ServiceListSubHeading mt-1">
-              {DataService?.description}
-            </p>
-          </div>
-        </div>
-      </div>
-      <div className="container-fluid mt-3">
-        <div className="row">
-          <div className="col-md-3">
-            <div className="outerWrapperSideMenu">
-              <div className="mb-3 d-flex justify-content-center">
-                <Link to={"/"}>
-                  <div>
-                    <img
-                      src="/assets/icons/logo.png"
-                      alt="logo"
-                      className="HeaderLogoInMenu"
-                    />
-                  </div>
-                </Link>
-              </div>
-              {DataService?.tabs?.map((item, index) => {
-                return (
-                  <div
-                    className={`c_pointer tabsTitle d-flex  gap-1 ${
-                      ActiveTas === item?.id ? "activeTabs" : ""
-                    }`}
-                    key={index}
-                    onClick={() => {
-                      setActiveTas(item.id);
-                      setTabsData(item);
-                    }}
-                  >
-                    <img src={item?.img} alt="img" className="imageInMenu" />
-                    <p>{item?.title}</p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          <div className="col-md-5">
-            <p className="ourServiceHeading MarginTopInMobileSize text-wrap">
-              Welcome to the {TabsData?.title}
-            </p>
-            <p className="ServiceListSubHeading mt-1">
-              {TabsData?.description}
-            </p>
-            <Link className="text-decoration-none" to={`/book-professional?1`}>
-              <Button className="button mt-2 d-none d-lg-block">
-                Book Now
-              </Button>
-            </Link>
-          </div>
-          <div className="col-md-4">
+      <section className="section">
+        <div className="container">
+          <div className="section-head">
             <div>
-              <img
-                src={TabsData?.img}
-                alt="furnitureassembly"
-                className="DeepServiceDetailsImage"
-              />
+              <div className="eyebrow">What's included</div>
+              <h2 className="section-title">What we take care of</h2>
             </div>
           </div>
+          <PointGrid points={job.points} />
         </div>
-      </div>
-    </div>
+      </section>
+
+      {related.length > 0 && (
+        <section className="section section-soft">
+          <div className="container">
+            <div className="section-head">
+              <div>
+                <div className="eyebrow">More {service.title.toLowerCase()} services</div>
+                <h2 className="section-title">Other jobs we do</h2>
+              </div>
+              <Link className="btn btn-outline" to={`/service-details?${service.id}`}>
+                All {service.title.toLowerCase()} services
+              </Link>
+            </div>
+            <SubServiceList items={related} />
+          </div>
+        </section>
+      )}
+
+      <HowItWorks />
+      <CtaBand serviceId={service.id} job={job.title} />
+    </>
   );
 };
 

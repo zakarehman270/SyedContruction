@@ -1,438 +1,176 @@
-import React, { useEffect, useState } from "react";
-import { Button } from "react-bootstrap";
-import OurServices from "../components/ourServices";
-import { services } from "../Data";
-import WhyChooseUs from "../components/WhyChooseUs";
-import CustomCarousel from "../components/CustomCarousel";
-import { Link, useLocation } from "react-router-dom";
-import { useRef } from "react";
-import LeftRightSideAnimation from "../components/LeftRightSideAnimation";
-import videoUrl from "../../public/assets/WhatsApp Video 2024-07-07 at 7.43.03 PM.mp4";
-const Home = () => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [SelectedInnerIndex, setSelectedInnerIndex] = useState(0);
-  const [ServiceId, setServiceId] = useState(null);
-  const [filter, setFilter] = useState("");
-  const dropdownRef = useRef(null);
-  const location = useLocation();
+import React, { useRef, useState } from "react";
+import { contact, extraServices, reviews } from "../Data";
+import usePageTitle from "../utils/usePageTitle";
+import ServiceSearch from "../components/ServiceSearch";
+import { CtaBand, FeatureList, HowItWorks, ServicesGrid } from "../components/Sections";
+import { CalendarIcon, ChatIcon, PinIcon, PlayIcon, ShieldIcon, StarIcon, WrenchIcon } from "../components/Icons";
 
+const videoSrc = encodeURI("/assets/WhatsApp Video 2024-07-07 at 7.43.03 PM.mp4");
+
+const promises = [
+  { icon: CalendarIcon, title: "Book online in a minute", text: "Pick your service, day and time" },
+  { icon: ChatIcon, title: "Quick reply on WhatsApp", text: "Send a photo, get answers fast" },
+  { icon: WrenchIcon, title: "Every trade, one team", text: "Carpentry to wiring to pipes" },
+  { icon: PinIcon, title: `Local to ${contact.city}`, text: "Office in Blue Area" },
+];
+
+const Home = () => {
+  usePageTitle("Home repair and maintenance in Islamabad");
+  const [playing, setPlaying] = useState(false);
   const videoRef = useRef(null);
 
-  const handleVideoClick = () => {
-    if (videoRef.current) {
-      videoRef.current.muted = !videoRef.current.muted;
-    }
+  const playVideo = () => {
+    setPlaying(true);
+    // Start playback once the video element is on screen.
+    requestAnimationFrame(() => videoRef.current?.play());
   };
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    return () => {};
-  }, [location.pathname]);
-  const handleSearchInputChange = (event) => {
-    setFilter(event.target.value);
-  };
-  const filteredServices = services.filter((option) =>
-    option.title.toLowerCase().includes(filter.toLowerCase()),
-  );
-
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        // Clicked outside the dropdown, close it
-        setIsOpen(false);
-      }
-    };
-
-    // Add event listener to the document body
-    document.addEventListener("click", handleClickOutside);
-
-    // Clean up the event listener when the component unmounts
-    return () => {
-      document.removeEventListener("click", handleClickOutside);
-    };
-  }, [dropdownRef]);
 
   return (
-    <div className="mb-5">
-      <div className="">
-        <div className="">
-          <div className="d-flex SizeOhHome">
-            <div className="outerWrapperEllipseImage position-relative">
-              <LeftRightSideAnimation x={"-100%"}>
-                <div className="outerWrapperLeftSideContentHome">
-                  <h3 className="HomeHeading">
-                    Syed Construction and Maintenance{" "}
-                  </h3>
-                  <p className="SubHeadingInHome">
-                    Syed Construction and Maintenance is your trusted partner
-                    for all your home improvement needs. Our team of skilled
-                    professionals is dedicated to delivering top-notch repair
-                    and maintenance services. Whether it's a leaky faucet, a
-                    faulty electrical system, or a renovation project, we're
-                    here to make your home a better place. With Syed
-                    Construction and Maintenance , your home is in capable
-                    hands.
-                  </p>
-                  <div className="my-3  outerWrapperSearchInHomeInHome py-2 px-3">
-                    <p className="textInSearchHome mb-1">
-                      Select your service.
-                    </p>
-                    <div className="d-flex align-items-baseline gap-2">
-                      <div
-                        className="d-flex justify-content-between outerWrapperSearchInHome"
-                        ref={dropdownRef}
-                      >
-                        <input
-                          type="text"
-                          className="SearchInHome"
-                          placeholder="Search your service"
-                          value={filter}
-                          onFocus={() => setIsOpen(true)}
-                          onChange={handleSearchInputChange}
-                        />
-                        <img
-                          src="/assets/icons/Search.svg"
-                          className="SearchIcons"
-                          alt="Search"
-                        />
-                      </div>
-                      <div>
-                        <Link
-                          className="text-decoration-none"
-                          to={`/book-professional?${ServiceId}`}
-                        >
-                          <Button className="button">Book Now</Button>
-                        </Link>
-                      </div>
-                      {isOpen && (
-                        <ul className={`dropdown-options`}>
-                          {filteredServices.map((option, index) => (
-                            <li
-                              className={` ${
-                                SelectedInnerIndex === index
-                                  ? "selectedOptions"
-                                  : ""
-                              }`}
-                              key={option.value}
-                              onClick={() => {
-                                setSelectedInnerIndex(index);
-                                setServiceId(option.id);
-                                setFilter(option?.title);
-                              }}
-                            >
-                              {option.title}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  </div>
-                  <div className="d-flex  mb-4">
-                    <div>
-                      <a href="https://www.facebook.com/" className="">
-                        <img
-                          src="/assets/icons/facebookService.svg"
-                          alt="facebookService"
-                          className="MediaIcons ImageHover"
-                        />
-                      </a>
-                    </div>
-                    <div>
-                      <a href="https://web.whatsapp.com/" className="">
-                        <img
-                          src="/assets/icons/whatsAppService.svg"
-                          alt="whatsAppService"
-                          className="MediaIcons ImageHover"
-                        />
-                      </a>
-                    </div>
-                    <div>
-                      <a href="https://mail.google.com/" className="">
-                        <img
-                          src="/assets/icons/EmialService.svg"
-                          alt="EmialService"
-                          className="MediaIcons ImageHover"
-                        />
-                      </a>
-                    </div>
-                  </div>
-                </div>
-              </LeftRightSideAnimation>
+    <>
+      <section className="hero">
+        <div className="grid-bg" aria-hidden="true" />
+        <div className="container hero-grid">
+          <div className="hero-copy">
+            <div className="hero-badge">
+              <span>{contact.city}</span>
+              Carpenters · Electricians · Plumbers · Handymen
+            </div>
+            <h1>
+              Something broken at home? <em>Consider it fixed.</em>
+            </h1>
+            <p className="hero-lead">
+              One trusted team for every repair in your home. Tell us what needs fixing, pick a time, and a
+              skilled tradesman comes to your door to do the job properly.
+            </p>
+            <ServiceSearch />
+          </div>
+          <div className="hero-art">
+            <div className="orb" aria-hidden="true" />
+            <div className="ring" aria-hidden="true" />
+            <img
+              src="/assets/images/worker.webp"
+              alt="Syed Construction tradesman in uniform with a tool belt"
+              width="557"
+              height="1000"
+              fetchpriority="high"
+            />
+            <div className="float-card">
+              <span className="icon-tile">
+                <ShieldIcon size={22} />
+              </span>
+              <span>
+                <strong>Skilled tradesmen</strong>
+                <small>Right person for each job</small>
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
 
-              <img
-                src="/assets/images/EllipseImage.png"
-                alt="EllipseImage"
-                className="EllipseImage"
-              />
+      <section className="promise-strip" aria-label="Why book with us">
+        <div className="container promise-grid">
+          {promises.map(({ icon: Icon, title, text }) => (
+            <div className="promise-item" key={title}>
+              <span className="icon-tile">
+                <Icon size={22} />
+              </span>
+              <span>
+                <strong>{title}</strong>
+                <span>{text}</span>
+              </span>
             </div>
-            <div className="EllipseImageRightSide">
-              <div className="d-flex h-100">
-                <div className="d-flex flex-column outerWrapperImagesInHome justify-content-between h-100">
-                  <Link to={"/service-details?1"}>
-                    <div className="position-relative outerWrapperCurveImage">
-                      <div className="estrellas inverso">
-                        <span>R</span>
-                        <span>E</span>
-                        <span>T</span>
-                        <span>N</span>
-                        <span>E</span>
-                        <span>P</span>
-                        <span>R</span>
-                        <span>A</span>
-                        <span>C</span>
-                      </div>
-                      <p>
-                        <img
-                          src="/assets/images/carpenters.jpg"
-                          alt="carpenters"
-                          className="HomeImages"
-                        />
-                      </p>
-                    </div>
-                  </Link>
-                  <div className="position-relative">
-                    <Link to={"/service-details?2"}>
-                      <div className="estrellas estrellasSecondWord inverso">
-                        <span>N</span>
-                        <span>A</span>
-                        <span>I</span>
-                        <span>C</span>
-                        <span>I</span>
-                        <span>R</span>
-                        <span>T</span>
-                        <span>C</span>
-                        <span>E</span>
-                        <span>L</span>
-                        <span>E</span>
-                      </div>
-                      <p>
-                        <img
-                          src="/assets/images/Electrician.jpg"
-                          alt="Electrician"
-                          className="HomeImages"
-                        />
-                      </p>
-                    </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="section" id="services" style={{ paddingBottom: 40 }}>
+        <div className="container">
+          <div className="section-head">
+            <div>
+              <div className="eyebrow">Our services</div>
+              <h2 className="section-title">Four trades. Every fix your home needs.</h2>
+            </div>
+            <p className="section-lead">
+              From a squeaky door to a full rewiring, pick the trade and we send the right person.
+            </p>
+          </div>
+          <ServicesGrid />
+          <div className="extra-services">
+            <strong>We also handle:</strong>
+            <div className="tag-list">
+              {extraServices.map((item) => (
+                <span className="pill" key={item}>
+                  {item}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <HowItWorks />
+
+      <section className="section section-soft" id="why-us">
+        <div className="container split">
+          <div className="media-frame">
+            {playing ? (
+              <video ref={videoRef} src={videoSrc} controls playsInline poster="/assets/images/video-poster.jpg" />
+            ) : (
+              <>
+                <img className="poster" src="/assets/images/video-poster.jpg" alt="" loading="lazy" />
+                <button type="button" className="play-btn" onClick={playVideo} aria-label="Play video">
+                  <PlayIcon size={30} />
+                </button>
+                <div className="media-caption">See how we work</div>
+              </>
+            )}
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
+            <div>
+              <div className="eyebrow">Why Syed Construction</div>
+              <h2 className="section-title">People you can trust inside your home</h2>
+            </div>
+            <FeatureList />
+          </div>
+        </div>
+      </section>
+
+      {reviews.length > 0 && (
+        <section className="section">
+          <div className="container">
+            <div className="section-head">
+              <h2 className="section-title">What our customers say</h2>
+            </div>
+            <div className="card-grid">
+              {reviews.map((review) => (
+                <figure className="review-card" key={`${review.name}-${review.text}`}>
+                  <div className="stars" role="img" aria-label="5 out of 5 stars">
+                    {[0, 1, 2, 3, 4].map((star) => (
+                      <StarIcon key={star} size={18} />
+                    ))}
                   </div>
-                  <div className="position-relative outerWrapperThirdCurveImage">
-                    <Link to={"/service-details?3"}>
-                      <div className="estrellas estrellasThird inverso">
-                        {/* <span>I</span> */}
-                        <span>N</span>
-                        <span>A</span>
-                        <span>M</span>
-                        <span>Y</span>
-                        <span>D</span>
-                        <span>N</span>
-                        <span>A</span>
-                        <span>H</span>
-                      </div>
-                      <p>
-                        <img
-                          src="/assets/images/handyman.jpg"
-                          alt="handyman"
-                          className="HomeImages"
-                        />
-                      </p>
-                    </Link>
-                  </div>
-                </div>
-                <div className="outerWrapperLeftImageInHome">
-                  <LeftRightSideAnimation x={"100%"}>
-                    <img
-                      src="/assets/images/handyManHomePic.png"
-                      alt="handyManHomePic"
-                      className="handyManHomePic"
-                    />
-                  </LeftRightSideAnimation>
-                </div>
-              </div>
+                  <blockquote>{review.text}</blockquote>
+                  <figcaption>
+                    <span className="avatar" aria-hidden="true">
+                      {review.name.charAt(0)}
+                    </span>
+                    <span>
+                      <strong>{review.name}</strong>
+                      <small>
+                        {review.area}, {contact.city} · {review.service}
+                      </small>
+                    </span>
+                  </figcaption>
+                </figure>
+              ))}
             </div>
           </div>
-        </div>
-      </div>
+        </section>
+      )}
 
-      <div className="">
-        <video
-          ref={videoRef}
-          width="100%"
-          autoPlay
-          loop
-          onClick={handleVideoClick}
-          controls
-        >
-          <source src={videoUrl} type="video/mp4" />
-          Your browser does not support the video tag.
-        </video>
-      </div>
-
-      <div className="container-fluid">
-        <div className="row">
-          <div className="col-12">
-            <div className="mt-5">
-              <OurServices />
-            </div>
-          </div>
-        </div>
-      </div>
-      <div className="">
-        <div className="d-flex mt-5">
-          <div className="col-md-6 pe-0 ps-0">
-            <div className="outerWrapperInterPriseSection py-4 px-3">
-              <p className="text-white textHolderEnterPrise">
-                Enterprise Suite
-              </p>
-              <p className="text-white textHolderThis my-3">This is how </p>
-              <p className="textHolderGoodCompany">
-                Good Companies Services You!
-              </p>
-              <p className="text-white descriptionInEnterPriseSuit my-3">
-                Access the top 1% of talent on UPwork, and a full suite of
-                hybrid workforce managment tools. This is how innovation works
-                now.
-              </p>
-              <div className="d-flex gap-2 align-items-center mt-2">
-                <img
-                  src="/assets/icons/Pencil.svg"
-                  alt="Pencil"
-                  className="PencilIcon"
-                />
-                <p className="text-white descriptionInEnterPriseSuit">
-                  Access expert talent to fill your skill gaps.
-                </p>
-              </div>
-              <div className="d-flex gap-2 align-items-center mt-2">
-                <img
-                  src="/assets/icons/bag.svg"
-                  alt="bag"
-                  className="PencilIcon"
-                />
-                <p className="text-white descriptionInEnterPriseSuit">
-                  Control your workflow: hire, classify and pay your talent
-                </p>
-              </div>
-              <div className="d-flex gap-2 align-items-center mt-2">
-                <img
-                  src="/assets/icons/headPhone.svg"
-                  alt="headPhone"
-                  className="PencilIcon"
-                />
-                <p className="text-white descriptionInEnterPriseSuit">
-                  Partner with upwork for end-to-end support
-                </p>
-              </div>
-              <div className="mt-3">
-                <Button className="ButtonLearnMore">Learn More</Button>
-              </div>
-            </div>
-          </div>
-          <div className="col-md-6 ps-0 pe-0">
-            <div className="outerWrapperEnterpriseSuiteRightSection"></div>
-          </div>
-        </div>
-      </div>
-      <div className="container-fluid">
-        <div className="row">
-          <div className="col-12">
-            <div className="mt-5">
-              <WhyChooseUs />
-            </div>
-          </div>
-        </div>
-      </div>
-      <div className="mt-5">
-        <CustomCarousel />
-      </div>
-      <div className="container-fluid">
-        <div className="row mt-5">
-          <div className="d-flex gap-1 justify-content-center flex-wrap mb-3">
-            <h3 className="HeadingPickService">Pick from </h3>
-            <h3 className="HeadingPickService headingColor">
-              over 5000 services{" "}
-            </h3>
-            <h3 className="HeadingPickService">list for your home</h3>
-          </div>
-          <div className="col-md-3">
-            <p className="ServiceListHeading">Moving & Storage</p>
-            <p className="ServiceListSubHeading mt-2">
-              Local moving in Islamabad
-            </p>
-            <p className="ServiceListSubHeading mt-2">
-              International moving from Islamabad
-            </p>
-            <p className="ServiceListSubHeading mt-2">
-              Villa moving in Islamabad
-            </p>
-            <p className="ServiceListSubHeading mt-2">
-              Furniture moving in Islamabad
-            </p>
-            <p className="ServiceListSubHeading mt-2">
-              Office moving in Islamabad
-            </p>
-            <p className="ServiceListSubHeading mt-2">Storage in Islamabad</p>
-            <p className="ServiceListSubHeading mt-2">
-              Furniture Storage in Islamabad
-            </p>
-            <p className="ServiceListSubHeading mt-2">
-              Car Shipping in Islamabad
-            </p>
-          </div>
-
-          <div className="col-md-3">
-            <p className="ServiceListHeading">AC Services</p>
-            <p className="ServiceListSubHeading mt-2">
-              AC Cleaning in Islamabad
-            </p>
-            <p className="ServiceListSubHeading mt-2">
-              AC Duct Cleaning in Islamabad
-            </p>
-            <p className="ServiceListSubHeading mt-2">
-              AC Installation in Islamabad
-            </p>
-            <p className="ServiceListSubHeading mt-2">
-              AC Maintenance in Islamabad
-            </p>
-            <p className="ServiceListSubHeading mt-2">AC Repair in Islamabad</p>
-          </div>
-          <div className="col-md-3">
-            <p className="ServiceListHeading">Cleaning Services</p>
-            <p className="ServiceListSubHeading mt-2">Home Cleaning Services</p>
-            <p className="ServiceListSubHeading mt-2">Carpet Cleaning</p>
-            <p className="ServiceListSubHeading mt-2">Deep Cleaning</p>
-            <p className="ServiceListSubHeading mt-2">Laundry Services</p>
-            <p className="ServiceListSubHeading mt-2">Mattress Cleaning</p>
-            <p className="ServiceListSubHeading mt-2">Office Cleaning</p>
-            <p className="ServiceListSubHeading mt-2">Sofa Cleaning</p>
-            <p className="ServiceListSubHeading mt-2">Water Tank Cleaning</p>
-            <p className="ServiceListSubHeading mt-2">Window Cleaning</p>
-          </div>
-          <div className="col-md-3">
-            <p className="ServiceListHeading">Maintenance & Handyman</p>
-            <p className="ServiceListSubHeading mt-2">Handyman in Islamabad</p>
-            <p className="ServiceListSubHeading mt-2">
-              Home Maintenance in Dibai
-            </p>
-            <p className="ServiceListSubHeading mt-2">
-              Annual Maintenance in Islamabad
-            </p>
-            <p className="ServiceListSubHeading mt-2">
-              Building & Flooring in Islamabad
-            </p>
-            <p className="ServiceListSubHeading mt-2">Carpentry in Islamabad</p>
-            <p className="ServiceListSubHeading mt-2">
-              Curtains & blinds in Islamabad
-            </p>
-            <p className="ServiceListSubHeading mt-2">
-              Electrician in Islamabad
-            </p>
-            <p className="ServiceListSubHeading mt-2">
-              Furniture Assembly in Islamabad
-            </p>
-            <p className="ServiceListSubHeading mt-2">Plumber in Islamabad</p>
-          </div>
-        </div>
-      </div>
-    </div>
+      <div className="cta-gap" aria-hidden="true" />
+      <CtaBand />
+    </>
   );
 };
 

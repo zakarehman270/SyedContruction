@@ -1,481 +1,428 @@
-import React, { useState, useEffect } from "react";
-import { Alert, Button } from "react-bootstrap";
-import CustomCalendar from "../components/CustomCalendar";
-import PhoneInput from "react-phone-input-2";
-import "react-phone-input-2/lib/style.css";
-import Select from "react-select";
-import moment from "moment";
-import { services } from "../Data";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import emailjs from "emailjs-com";
-import ReactLoading from "react-loading";
-import Swal from "sweetalert2";
+import React, { useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { contact, getService, services, whatsappLink } from "../Data";
+import { useQueryId } from "../utils/useQuery";
+import usePageTitle from "../utils/usePageTitle";
+import sendEnquiry from "../utils/sendEnquiry";
+import { isEmail, isPhone, required, validate } from "../utils/validation";
+import FormField from "../components/FormField";
+import { PageHero } from "../components/Sections";
+import { ChatIcon, CheckIcon, PhoneIcon } from "../components/Icons";
+
+const DAYS_AHEAD = 14;
+const START_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+// A slot today can be booked only if it starts at least this many minutes from now.
+const MIN_LEAD_MINUTES = 60;
+const HOUR_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8];
+
+const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+const formatTime = (hour, minutes) => {
+  const suffix = hour >= 12 ? "PM" : "AM";
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${h12}:${minutes} ${suffix}`;
+};
+
+// Each slot is a half-hour start window, e.g. 8:00 AM – 8:30 AM.
+const formatSlot = (hour) => `${formatTime(hour, "00")} – ${formatTime(hour, "30")}`;
+
+const formatDateLong = (date) =>
+  date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "2-digit" });
+
+const isSlotOpen = (date, hour, now) => {
+  if (startOfDay(date).getTime() !== startOfDay(now).getTime()) return true;
+  const slotStart = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, 0);
+  return slotStart.getTime() - now.getTime() >= MIN_LEAD_MINUTES * 60 * 1000;
+};
 
 const BookProfessional = () => {
-  const [Phone, setPhone] = useState();
-  const [SelectedDate, setSelectedDate] = useState(0);
-  const [selectedOption, setSelectedOption] = useState();
-  const [Loading, setLoading] = useState(false);
-  const [SelectedOptionNumberOfHour, setSelectedOptionNumberOfHour] = useState([
-    { label: "1 Hour", value: "1" },
-  ]);
-  const location = useLocation();
-  const navigate = useNavigate();
-  let userID = location?.search?.replace("?", "");
-  const [formData, setFormData] = useState({
+  usePageTitle("Book a visit");
+  const { id, params } = useQueryId();
+  const formRef = useRef(null);
+  const now = useMemo(() => new Date(), []);
+
+  // Next 14 days; skip today if no slot is left.
+  const days = useMemo(() => {
+    const list = Array.from({ length: DAYS_AHEAD + 1 }, (_, index) => {
+      const day = startOfDay(now);
+      day.setDate(day.getDate() + index);
+      return day;
+    });
+    const todayHasSlots = START_HOURS.some((hour) => isSlotOpen(list[0], hour, now));
+    return todayHasSlots ? list.slice(0, DAYS_AHEAD) : list.slice(1);
+  }, [now]);
+
+  const initialService = getService(id) ? id : "";
+  const initialJob = params.get("job") || "";
+
+  const [values, setValues] = useState({
+    service: initialService,
+    instruction: initialJob ? `Job: ${initialJob}\n` : "",
+    numberOfHour: "1",
     first_name: "",
     last_name: "",
     phone: "",
     email: "",
     address: "",
-    service: "",
-    instruction: "",
-    date: moment().format("dddd, MMMM DD"),
-    time: "08.00 - 08.30",
-    price: "",
-    numberOfHour: "1",
+    terms: false,
   });
-  const [validate, setValidate] = useState({
-    first_name: false,
-    last_name: false,
-    phone: false,
-    email: false,
-    address: false,
-    service: false,
-    numberOfHour: false,
-  });
-  // Event handler for input changes
-  const handleInputChange = (event) => {
-    const { name, value } = event.target;
-    setFormData({
-      ...formData,
-      [name]: value,
-    });
+  const [dayIndex, setDayIndex] = useState(0);
+  const [slotHour, setSlotHour] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [status, setStatus] = useState("idle"); // idle | sending | sent | error
+
+  const selectedDay = days[dayIndex];
+  const serviceTitle = getService(values.service)?.title || "";
+
+  const setField = (event) => {
+    const { name, value, type, checked } = event.target;
+    setValues((current) => ({ ...current, [name]: type === "checkbox" ? checked : value }));
+    setErrors((current) => ({ ...current, [name]: "" }));
   };
-  // Event handler for form submission
-  const handleSubmit = (event) => {
-    const form = event.currentTarget;
+
+  const pickDay = (index) => {
+    setDayIndex(index);
+    if (slotHour !== null && !isSlotOpen(days[index], slotHour, new Date())) setSlotHour(null);
+  };
+
+  const onSubmit = (event) => {
     event.preventDefault();
-    // Perform form validation
-    const newValidate = {
-      first_name: formData.first_name === "",
-      last_name: formData.last_name === "",
-      phone: Phone === "",
-      email: formData.email === "",
-      address: formData.address === "",
-      numberOfHour: formData.numberOfHour === "",
-      service: selectedOption === null,
-    };
-    setValidate(newValidate);
-    // Check if there are any validation errors
-    if (Object.values(newValidate).some((error) => error)) {
-      // Handle validation errors, e.g., show an alert
-      window.scrollTo({ top: 0, behavior: "smooth" });
+    const found = validate(
+      { ...values, slot: slotHour === null ? "" : String(slotHour) },
+      {
+        service: (value) => (value ? "" : "Please choose a service."),
+        slot: (value) => (value ? "" : "Please choose a start time."),
+        first_name: required("first name"),
+        last_name: required("last name"),
+        phone: (value) => (isPhone(value) ? "" : "Please enter a valid phone number."),
+        email: (value) => (isEmail(value) ? "" : "Please enter a valid email address."),
+        address: required("address"),
+        terms: (value) => (value ? "" : "Please accept the terms to continue."),
+      },
+    );
+    setErrors(found);
+    const firstError = Object.keys(found)[0];
+    if (firstError) {
+      const target = formRef.current?.querySelector(`[data-field="${firstError}"]`);
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    setLoading(true);
-    // If validation passes, proceed with form submission
-    event.preventDefault();
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    emailjs
-      .sendForm(
-        "service_ypnk2tw",
-        "template_bwjal6o",
-        event.target,
-        "bMmOHpMi7ktjLFOFl",
-      )
-      .then(
-        (result) => {
-          setLoading(false);
-          Swal.fire({
-            title: "Thank You !",
-            text: "Our team will review your details and get back to you as soon as possible.",
-            icon: "success",
-          }).then(() => {
-            console.log("helo this is called");
-            navigate("/");
-          });
-        },
-        (error) => {},
-      );
-    // navigate("/thank-you-message");
+
+    setStatus("sending");
+    sendEnquiry(event.currentTarget).then(
+      () => {
+        setStatus("sent");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      },
+      () => setStatus("error"),
+    );
   };
 
-  let DateArray = [
-    { date: "08.00 - 08.30" },
-    { date: "09.00 - 09.30" },
-    { date: "10.00 - 10.30" },
-    { date: "11.00 - 11.30" },
-    { date: "12.00 - 12.30" },
-    { date: "13.00 - 13.30" },
-    { date: "14.00 - 14.30" },
-    { date: "15.00 - 15.30" },
-    { date: "16.00 - 16.30" },
-    { date: "17.00 - 17.30" },
-  ];
-  useEffect(() => {
-    services?.map((item) => {
-      if (item.id === userID) {
-        setSelectedOption([
-          {
-            label: item.title,
-            value: item.id,
-          },
-        ]);
-      }
-    });
-  }, [location.pathname]);
+  const dateText = selectedDay ? formatDateLong(selectedDay) : "";
+  const timeText = slotHour === null ? "" : formatSlot(slotHour);
+  const hoursText = `${values.numberOfHour} ${values.numberOfHour === "1" ? "hour" : "hours"}`;
 
-  const colourStyles = {
-    control: (styles) => ({ ...styles, backgroundColor: "white" }),
-    option: (styles) => {
-      return {
-        ...styles,
-        borderColor: validate.numberOfHour ? "BorderRed" : "",
-      };
-    },
-  };
+  const message = `
+First Name:       ${values.first_name}
+Last Name:        ${values.last_name}
+Email:            ${values.email}
+Phone:            ${values.phone}
+Number Of Hours:  ${hoursText}
+Service:          ${serviceTitle}
+Address:          ${values.address}
+Date:             ${dateText}
+Start Time:       ${timeText}
+Message:          ${values.instruction}
+SubmittedFrom:    Booking Form
+`;
 
-  const colourStylesForService = {
-    control: (styles) => ({ ...styles, backgroundColor: "white" }),
-    option: (styles) => {
-      return {
-        ...styles,
-        borderColor: validate.service ? "BorderRed" : "",
-      };
-    },
-  };
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    return () => {};
-  }, [location.pathname]);
-  return (
-    <div className="outerContainerBookProfessional position-relative pb-5">
-      <div className="">
-        {Loading && (
-          <div className="BackHover d-flex justify-content-center pt-5">
-            <ReactLoading
-              type={"spinningBubbles"}
-              color={"Black"}
-              height={"10%"}
-              width={"10%"}
-            />
+  if (status === "sent") {
+    return (
+      <>
+        <PageHero title="Booking request received" />
+        <section className="section">
+          <div className="container">
+            <div className="form-card success-card">
+              <span className="success-icon">
+                <CheckIcon size={36} strokeWidth={2.6} />
+              </span>
+              <h2>Thank you, {values.first_name}!</h2>
+              <p>
+                We've received your request for <b>{serviceTitle}</b> on <b>{dateText}</b> at{" "}
+                <b>{timeText}</b>. Our team will call you on {values.phone} shortly to confirm.
+              </p>
+              <div className="form-actions" style={{ justifyContent: "center" }}>
+                <Link className="btn btn-dark btn-lg" to="/">
+                  Back to home
+                </Link>
+                <a className="btn btn-whatsapp btn-lg" href={whatsappLink()} target="_blank" rel="noopener noreferrer">
+                  <ChatIcon size={20} />
+                  WhatsApp us
+                </a>
+              </div>
+            </div>
           </div>
-        )}
-      </div>
-      <div className="container-fluid FormContainer">
-        <p className="text-center UpperHeadingInBookProfessional py-4">
-          Take a Deep Breath
-        </p>
-        <h3 className="text-center headingInBookProfessional mb-4">
-          Book Professionals
-        </h3>
-        <div className="outerWrapperForm">
-          <form onSubmit={handleSubmit}>
-            <div className="row g-3">
-              <div className="col-md-6">
-                <div>
-                  <label htmlFor="first_name" className="FormLabel">
-                    First Name*:
-                  </label>
-                  <input
-                    type="text"
-                    id="first_name"
-                    name="first_name"
-                    placeholder="First Name"
-                    className={`form-control ${
-                      validate.first_name ? "BorderRed" : ""
-                    }`}
-                    value={formData.first_name}
-                    onChange={handleInputChange}
-                  />
-                  {validate.first_name && (
-                    <Alert variant="danger">First Name is required.</Alert>
-                  )}
-                </div>
+        </section>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <PageHero
+        crumbs={[{ label: "Book a visit" }]}
+        title="Book a visit"
+        lead="Tell us what needs doing and pick a time. Our team will call you to confirm."
+      />
+
+      <section className="section" style={{ paddingTop: 48 }}>
+        <div className="container form-shell">
+          <form className="form-card" ref={formRef} onSubmit={onSubmit} noValidate>
+            {status === "error" && (
+              <div className="alert alert-error" role="alert">
+                Sorry, your request could not be sent. Please try again, or call or WhatsApp us on{" "}
+                <a href={`tel:${contact.phoneTel}`}>{contact.phoneDisplay}</a>.
               </div>
-              <div className="col-md-6">
-                <div>
-                  <label htmlFor="last_name" className="FormLabel">
-                    Last Name*
-                  </label>
-                  <input
-                    type="text"
-                    id="last_name"
-                    placeholder="Last Name"
-                    className={`form-control ${
-                      validate.first_name ? "BorderRed" : ""
-                    }`}
-                    name="last_name"
-                    value={formData.last_name}
-                    onChange={handleInputChange}
-                  />
-                  {validate.last_name && (
-                    <Alert variant="danger">Last Name is required.</Alert>
-                  )}
+            )}
+
+            <div className="form-step">
+              <h2 className="form-step-title">
+                <span>1</span>What do you need?
+              </h2>
+              <div className="form-grid">
+                <div data-field="service">
+                  <FormField
+                    id="service"
+                    name="service_id"
+                    as="select"
+                    label="Service"
+                    value={values.service}
+                    error={errors.service}
+                    onChange={(event) => setField({ target: { name: "service", value: event.target.value } })}
+                  >
+                    <option value="">Choose a service</option>
+                    {services.map((service) => (
+                      <option key={service.id} value={service.id}>
+                        {service.title}
+                      </option>
+                    ))}
+                  </FormField>
                 </div>
-              </div>
-              <div className="col-md-6">
-                <div>
-                  <label htmlFor="phone" className="FormLabel">
-                    Phone*
-                  </label>
-                  <PhoneInput
-                    country={"ae"}
-                    value={Phone}
-                    enableSearch
-                    className={`${validate.first_name ? "BorderRed" : ""}`}
-                    onChange={(phone) => {
-                      setPhone(phone);
-                      formData.phone = phone;
-                      setFormData({ ...formData });
-                    }}
-                  />
-                  {validate.phone && (
-                    <Alert variant="danger">Phone is required.</Alert>
-                  )}
-                </div>
-              </div>
-              <div className="col-md-6">
-                <div>
-                  <label htmlFor="email" className="FormLabel">
-                    Email
-                  </label>
-                  <input
-                    type="email"
-                    id="email"
-                    placeholder="Email"
-                    className={`form-control ${
-                      validate.first_name ? "BorderRed" : ""
-                    }`}
-                    name="email"
-                    value={formData.email}
-                    onChange={handleInputChange}
-                  />
-                  {validate.email && (
-                    <Alert variant="danger">Email is required.</Alert>
-                  )}
-                </div>
-              </div>
-              <div className="col-md-6">
-                <div>
-                  <label htmlFor="address" className="FormLabel">
-                    Address
-                  </label>
-                  <input
-                    type="text"
-                    id="address"
-                    className={`form-control ${
-                      validate.first_name ? "BorderRed" : ""
-                    }`}
-                    name="address"
-                    placeholder="Address"
-                    value={formData.address}
-                    onChange={handleInputChange}
-                  />
-                  {validate.address && (
-                    <Alert variant="danger">Address is required.</Alert>
-                  )}
-                </div>
-              </div>
-              <div className="col-md-6">
-                <div>
-                  <label htmlFor="service" className="FormLabel">
-                    Choose Services
-                  </label>
-                  <Select
-                    styles={colourStylesForService}
-                    value={selectedOption}
-                    onChange={(options) => {
-                      setSelectedOption(options);
-                      formData.service = options.label;
-                      setFormData({ ...formData });
-                    }}
-                    options={services?.map((item) => ({
-                      label: item.title,
-                      value: item.id,
-                    }))}
-                  />
-                  {validate.service && (
-                    <Alert variant="danger">Service is required.</Alert>
-                  )}
-                </div>
-              </div>
-              <div className="col-md-6">
-                <label htmlFor="Date" className="FormLabel">
-                  Select a Date & Time
-                </label>
-                <CustomCalendar
-                  setDate={(date) => {
-                    formData.date = date;
-                    setFormData({ ...formData });
-                  }}
+                <FormField
+                  id="numberOfHour"
+                  name="numberOfHour"
+                  as="select"
+                  label="Estimated time needed"
+                  value={values.numberOfHour}
+                  onChange={setField}
+                >
+                  {HOUR_OPTIONS.map((hour) => (
+                    <option key={hour} value={String(hour)}>
+                      {hour} {hour === 1 ? "hour" : "hours"}
+                    </option>
+                  ))}
+                </FormField>
+                <FormField
+                  id="instruction"
+                  name="instruction"
+                  as="textarea"
+                  className="full"
+                  label="Describe the job"
+                  optional
+                  placeholder="e.g. Mount a 55-inch TV in the lounge and hide the cables"
+                  rows={4}
+                  value={values.instruction}
+                  onChange={setField}
                 />
               </div>
-              <div className="col-md-6">
-                <label htmlFor="Date" className="FormLabel mt-4">
-                  {formData.date}
-                </label>
-                <p>
-                  <label htmlFor="Date" className="FormLabel mt-2">
-                    Start Time From : {formData.time}
-                  </label>
-                </p>
-                <div className="row">
-                  {DateArray.map((item, index) => {
+            </div>
+
+            <div className="form-step">
+              <h2 className="form-step-title">
+                <span>2</span>Pick a day and time
+              </h2>
+              <div className="field" style={{ marginBottom: 18 }}>
+                <span className="field-label" id="day-label">
+                  Day
+                </span>
+                <div className="date-strip" role="group" aria-labelledby="day-label">
+                  {days.map((day, index) => (
+                    <button
+                      type="button"
+                      key={day.toISOString()}
+                      className={`date-btn${index === dayIndex ? " selected" : ""}`}
+                      aria-pressed={index === dayIndex}
+                      aria-label={formatDateLong(day)}
+                      onClick={() => pickDay(index)}
+                    >
+                      <small>{day.toLocaleDateString("en-US", { weekday: "short" })}</small>
+                      <strong>{day.getDate()}</strong>
+                      <small>{day.toLocaleDateString("en-US", { month: "short" })}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="field" data-field="slot">
+                <span className="field-label" id="time-label">
+                  Start time on {dateText}
+                </span>
+                <div className="option-grid" role="group" aria-labelledby="time-label">
+                  {START_HOURS.map((hour) => {
+                    const open = isSlotOpen(selectedDay, hour, now);
                     return (
-                      <div className="col-6" key={index}>
-                        <p
-                          className={`outerWrapper py-3 ${
-                            SelectedDate === index ? "SelectedDate" : ""
-                          } mt-2  c_pointer`}
-                          onClick={() => {
-                            setSelectedDate(index);
-                            formData.time = item.date;
-                            setFormData({ ...formData });
-                          }}
-                        >
-                          {item?.date}
-                        </p>
-                      </div>
+                      <button
+                        type="button"
+                        key={hour}
+                        className={`option-btn${slotHour === hour ? " selected" : ""}`}
+                        aria-pressed={slotHour === hour}
+                        aria-label={`Start between ${formatSlot(hour)}`}
+                        disabled={!open}
+                        onClick={() => {
+                          setSlotHour(hour);
+                          setErrors((current) => ({ ...current, slot: "" }));
+                        }}
+                      >
+                        {formatTime(hour, "00")}
+                      </button>
                     );
                   })}
                 </div>
+                {errors.slot && <span className="field-error">{errors.slot}</span>}
               </div>
-              <div className="col-md-12">
-                <div>
-                  <label htmlFor="service" className="FormLabel">
-                    How many hours do you have professional
-                  </label>
-                  <Select
-                    styles={colourStyles}
-                    value={SelectedOptionNumberOfHour}
-                    onChange={(options) => {
-                      setSelectedOptionNumberOfHour(options);
-                      formData.numberOfHour = options.value;
-                      setFormData({ ...formData });
-                    }}
-                    options={[
-                      {
-                        label: "1 Hour",
-                        value: "1",
-                      },
-                      {
-                        label: "2 Hour",
-                        value: "2",
-                      },
-                      {
-                        label: "3 Hour",
-                        value: "3",
-                      },
-                      {
-                        label: "4 Hour",
-                        value: "4",
-                      },
-                      {
-                        label: "5 Hour",
-                        value: "5",
-                      },
-                      {
-                        label: "6 Hour",
-                        value: "6",
-                      },
-                      {
-                        label: "7 Hour",
-                        value: "7",
-                      },
-                      {
-                        label: "8 Hour",
-                        value: "8",
-                      },
-                    ]}
-                  />
-                  {validate.service && (
-                    <Alert variant="danger">Service is required.</Alert>
-                  )}
-                </div>
-              </div>
-              <div className="col-md-12">
-                <div>
-                  <label htmlFor="instruction" className="FormLabel">
-                    Instruction
-                  </label>
-                  <textarea
-                    type="text"
-                    id="instruction"
-                    className={`form-control`}
-                    name="instruction"
-                    placeholder="Instruction"
-                    value={formData.instruction}
-                    onChange={handleInputChange}
-                    rows={5}
+            </div>
+
+            <div className="form-step">
+              <h2 className="form-step-title">
+                <span>3</span>Your details
+              </h2>
+              <div className="form-grid">
+                <div data-field="first_name">
+                  <FormField
+                    id="first_name"
+                    name="first_name"
+                    label="First name"
+                    autoComplete="given-name"
+                    value={values.first_name}
+                    error={errors.first_name}
+                    onChange={setField}
                   />
                 </div>
-              </div>
-              <div className="col-md-12">
-                <div className="form-check">
-                  <label className="form-check-label">
-                    <input
-                      type="checkbox"
-                      className="form-check-input"
-                      value=""
-                    />
-                    I Agree{" "}
-                    <Link className="text-decoration-none" to="/term-condition">
-                      Terms & Policy
-                    </Link>
+                <div data-field="last_name">
+                  <FormField
+                    id="last_name"
+                    name="last_name"
+                    label="Last name"
+                    autoComplete="family-name"
+                    value={values.last_name}
+                    error={errors.last_name}
+                    onChange={setField}
+                  />
+                </div>
+                <div data-field="phone">
+                  <FormField
+                    id="phone"
+                    name="phone"
+                    type="tel"
+                    label="Phone number"
+                    placeholder="03XX-XXXXXXX"
+                    autoComplete="tel"
+                    inputMode="tel"
+                    value={values.phone}
+                    error={errors.phone}
+                    onChange={setField}
+                  />
+                </div>
+                <div data-field="email">
+                  <FormField
+                    id="email"
+                    name="email"
+                    type="email"
+                    label="Email"
+                    placeholder="you@example.com"
+                    autoComplete="email"
+                    value={values.email}
+                    error={errors.email}
+                    onChange={setField}
+                  />
+                </div>
+                <div className="full" data-field="address">
+                  <FormField
+                    id="address"
+                    name="address"
+                    label="Address"
+                    placeholder="House, street, sector"
+                    autoComplete="street-address"
+                    value={values.address}
+                    error={errors.address}
+                    onChange={setField}
+                  />
+                </div>
+                <div className="full" data-field="terms">
+                  <label className="check-field">
+                    <input type="checkbox" name="terms" checked={values.terms} onChange={setField} />
+                    <span>
+                      I agree to the <Link to="/term-condition">terms and privacy policy</Link>.
+                    </span>
                   </label>
+                  {errors.terms && <span className="field-error">{errors.terms}</span>}
                 </div>
               </div>
             </div>
-            <div>
-              <label htmlFor="password" className="FormLabel">
-                Total Price :
-              </label>{" "}
-              <span className="AEDTextHolder">AED</span>{" "}
-              <span className="TotalPrice">
-                {parseInt(100) *
-                  parseInt(
-                    SelectedOptionNumberOfHour.value
-                      ? SelectedOptionNumberOfHour.value
-                      : 1,
-                  )}
-              </span>
-            </div>
-            <div className="d-none">
-              <textarea
-                name="message"
-                value={`
-                      First Name:       ${formData.first_name} 
-                      Last Name:        ${formData.last_name} 
-								      Email:            ${formData.email} 
-											Phone:            ${formData.phone}  
-                      Number Of Hours:  ${formData.numberOfHour + " " + "hours"} 
-                      Service:          ${formData.service} 
-                      Address:          ${formData.address} 
-                      Date:             ${formData.date} 
-                      Message:          ${formData.instruction}
-                      Start Time:       ${formData.time} 
-                      Price:            ${"AED" + " " + parseInt(100) * parseInt(SelectedOptionNumberOfHour.value ? SelectedOptionNumberOfHour.value : 1)} 
-											SubmittedFrom:  ${"Booking Form"}
-														`}
-                onChange={() => {
-                  console.log("Onchange");
-                }}
-              />
-            </div>
-            <div className="d-flex gap-2 mt-4">
-              <Button className="CancelButton" type="submit">
+
+            <textarea name="message" value={message} readOnly hidden />
+
+            <div className="form-actions">
+              <button type="submit" className="btn btn-primary btn-lg" disabled={status === "sending"}>
+                {status === "sending" ? (
+                  <>
+                    <span className="spinner" aria-hidden="true" />
+                    Sending…
+                  </>
+                ) : (
+                  "Request booking"
+                )}
+              </button>
+              <Link className="btn btn-outline btn-lg" to="/">
                 Cancel
-              </Button>
-              <Button className="SubmitButton" type="submit">
-                Submit
-              </Button>
+              </Link>
             </div>
           </form>
+
+          <aside className="side-card" aria-label="Your booking">
+            <h2>Your booking</h2>
+            <ul className="summary-list">
+              <li>
+                <span>Service</span>
+                <strong>{serviceTitle || "—"}</strong>
+              </li>
+              <li>
+                <span>Day</span>
+                <strong>{dateText}</strong>
+              </li>
+              <li>
+                <span>Time</span>
+                <strong>{timeText || "—"}</strong>
+              </li>
+              <li>
+                <span>Estimated time</span>
+                <strong>{hoursText}</strong>
+              </li>
+            </ul>
+            <p>Prefer to talk? Call or WhatsApp us and we'll book it for you.</p>
+            <div className="cta-actions">
+              <a className="btn btn-primary" href={`tel:${contact.phoneTel}`}>
+                <PhoneIcon size={16} />
+                {contact.phoneDisplay}
+              </a>
+              <a className="btn btn-whatsapp" href={whatsappLink()} target="_blank" rel="noopener noreferrer">
+                <ChatIcon size={18} />
+                WhatsApp
+              </a>
+            </div>
+          </aside>
         </div>
-      </div>
-    </div>
+      </section>
+    </>
   );
 };
 
